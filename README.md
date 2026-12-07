@@ -21,6 +21,8 @@ Built because the official macOS driver kept crashing for me on a multi-display 
 and because no open-source project drove this remote over Bluetooth on the newer Telink
 hardware revision. `ack05d` does.
 
+Write-up: [Replacing the crashing XPPen ACK05 driver on macOS by reverse-engineering its Bluetooth protocol](https://jordiwippert.nl/posts/2026-09-02-xppen-ack05-macos-driver/)
+
 ## Features
 
 - **All 11 buttons + the dial**, including the dial centre button the official driver
