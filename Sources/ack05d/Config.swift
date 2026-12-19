@@ -23,6 +23,12 @@ struct Config: Decodable {
     /// itself again. Default 180.
     var quietReconnectSeconds: Double?
 
+    /// Bluetooth name of the remote, as shown in System Settings > Bluetooth. The
+    /// daemon only uses a peripheral macOS has connected whose name contains this text
+    /// (case-insensitive). Defaults to "Shortcut Remote" when absent or empty.
+    var deviceName: String?
+    static let defaultDeviceName = "Shortcut Remote"
+
     /// button name (see Button.rawValue) -> action
     var buttons: [String: Action]
 
