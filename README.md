@@ -122,6 +122,16 @@ the link drops. Set any to `""` to suppress; defaults are `"ACK05 connecting…"
 **silently**: overlays only show when the remote was out of contact for longer than
 `quietReconnectSeconds` (default 180).
 
+The driver never scans for the remote. It only uses a device that macOS itself has
+connected — the remote you paired in System Settings → Bluetooth — and only if its
+Bluetooth name contains `deviceName` (case-insensitive). You don't need to set it:
+when `deviceName` is absent from the config, the default is `"Shortcut Remote"`. Set it
+only if your remote shows up under another name in the Bluetooth settings:
+
+```json
+{ "deviceName": "My Remote Name" }
+```
+
 <p align="center">
   <img src="assets/hud.png" alt="ack05d overlay showing an action label and the active wheel mode" width="560">
 </p>
@@ -157,7 +167,10 @@ ack05d --debug            log every wheel event and battery heartbeat
 - **"Bluetooth access denied"** in the log: allow the app under System Settings →
   Privacy & Security → Bluetooth.
 - **Stuck on "connecting…"**: power-cycle the remote (its Bluetooth address rotates on
-  power-up; the driver rescans automatically).
+  power-up; the driver picks it up again once macOS has reconnected it).
+- **Log stays on "waiting for macOS to connect a device named …"**: the remote isn't
+  connected in System Settings → Bluetooth, or it has another name there — set
+  `deviceName` in the config to that name.
 - **Keys type Ctrl+Z / Ctrl+S into apps**: the driver isn't running — in its factory mode
   the remote sends plain keystrokes. Check the log and restart the agent.
 - **Volume/zoom does nothing**: the app isn't Accessibility-trusted, or you rebuilt
