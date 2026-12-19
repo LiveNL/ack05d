@@ -46,6 +46,7 @@ var connectingLabel = "ACK05 connecting…"
 var connectedLabel = "ACK05 ready"
 var disconnectedLabel = ""
 var quietReconnectSeconds: Double = 180
+var deviceName = Config.defaultDeviceName
 /// Last moment the remote was in contact (ready or dropped). A reconnect within
 /// quietReconnectSeconds of this is range-flapping, not a fresh session: no overlays.
 var lastContact: Date?
@@ -67,6 +68,11 @@ func loadConfig() {
         connectedLabel = config.connectedLabel ?? "ACK05 ready"
         disconnectedLabel = config.disconnectedLabel ?? ""
         quietReconnectSeconds = config.quietReconnectSeconds ?? 180
+        if let name = config.deviceName, !name.isEmpty {
+            deviceName = name
+        } else {
+            deviceName = Config.defaultDeviceName
+        }
         log("loaded config from \(configURL().path)")
     } catch {
         if runner == nil {
@@ -105,6 +111,8 @@ if identifyMode {
 log("accessibility trusted: \(AXIsProcessTrusted())")
 
 let transport = Transport()
+// Read the name at each lookup, so a config reload applies without a restart.
+transport.deviceName = { deviceName }
 // Wire the battery source now that the transport exists, onto the current runner and
 // any future one built on config reload.
 batteryProvider = { transport.currentBattery }

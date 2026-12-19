@@ -17,6 +17,11 @@ import CoreBluetooth
 /// The device uses a random BLE address that rotates on power-up, so it is found by
 /// service UUID / name, never a remembered address, and vendor mode is re-asserted on
 /// every 0xf8 reconnect event.
+///
+/// The daemon never scans. It only uses a peripheral that macOS itself has connected,
+/// which means the remote paired in System Settings > Bluetooth. FFE0 is a generic
+/// service UUID that many unrelated gadgets advertise, so a scan for it also connects
+/// to devices that are not the remote.
 final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     static let service = CBUUID(string: "FFE0")
     static let chWrite = CBUUID(string: "0001")
@@ -39,9 +44,13 @@ final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
     var onReady: ((Int?) -> Void)?
     /// Called when the link drops.
     var onLost: (() -> Void)?
-    /// Called when a connection attempt is progressing (startup scan or link up,
+    /// Called when a connection attempt is progressing (startup or link up,
     /// handshaking), for a "connecting…" indicator that a later onReady replaces.
     var onConnecting: (() -> Void)?
+
+    /// Supplies the Bluetooth name the remote must have (set by main from the config,
+    /// so a config reload applies to the next lookup).
+    var deviceName: () -> String = { Config.defaultDeviceName }
 
     /// Latest battery percentage from the device's heartbeat, or nil if not seen yet.
     var currentBattery: Int? { lastBattery }
@@ -56,12 +65,12 @@ final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
     private var announcedReady = false
     private var lastBattery: Int?
     private var retrieveTimer: Timer?
-    /// Watchdog on a connect() to a scanned or retrieved peripheral. CoreBluetooth never
-    /// times out a pending connect, and connect() stops both the scan and the poll, so a
-    /// remote that rotates its address before the link lands (it does on power-up and
-    /// periodically) leaves the daemon waiting on a peripheral that never comes back:
-    /// no scan, no poll, nothing in the log, keys falling through in factory mode. The
-    /// watchdog drops the stale attempt and goes back to scan + poll.
+    /// Watchdog on a connect() to a retrieved peripheral. CoreBluetooth never times out
+    /// a pending connect, and connect() stops the poll, so a remote that rotates its
+    /// address before the link lands (it does on power-up and periodically) leaves the
+    /// daemon waiting on a peripheral that never comes back: no poll, nothing in the
+    /// log, keys falling through in factory mode. The watchdog drops the stale attempt
+    /// and goes back to the poll.
     private var connectTimer: Timer?
     private static let connectTimeout: TimeInterval = 15
     /// Consecutive failures to reach a handshake: CBError 6 (timeout) disconnects, or
@@ -98,16 +107,22 @@ final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
     /// service first; if that yields nothing (after a power-cycle the remote has a new
     /// address and macOS hasn't cached FFE0 for it yet — it only speaks HID to it), fall
     /// back to the HID-over-GATT service every bonded remote exposes, matched by name.
-    /// Without this fallback the daemon can sit in "scanning" forever while the remote
-    /// is already connected in factory keystroke mode.
+    /// Without this fallback the daemon can wait forever while the remote is already
+    /// connected in factory keystroke mode.
+    /// Both lookups match by name: another app on this Mac may have connected an
+    /// unrelated device that also exposes FFE0.
     private func systemConnectedRemote() -> CBPeripheral? {
-        if let p = central.retrieveConnectedPeripherals(withServices: [Self.service]).first {
+        let wanted = deviceName()
+        if let p = central.retrieveConnectedPeripherals(withServices: [Self.service])
+            .first(where: { ($0.name ?? "").localizedCaseInsensitiveContains(wanted) }) {
             return p
         }
         return central.retrieveConnectedPeripherals(withServices: [Self.hidService])
-            .first { ($0.name ?? "").localizedCaseInsensitiveContains("shortcut remote") }
+            .first { ($0.name ?? "").localizedCaseInsensitiveContains(wanted) }
     }
 
+    /// Connects to the remote if macOS has it connected, else polls until it does.
+    /// The name is historical: there is no scan (see the note on the class).
     private func connectKnownOrScan() {
         // Always clear any previous poll timer first, or a second disconnect leaks one.
         retrieveTimer?.invalidate()
@@ -117,11 +132,9 @@ final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         if let p = systemConnectedRemote() {
             connect(p)
         } else {
-            onStatus?("scanning")
-            central.scanForPeripherals(withServices: [Self.service], options: nil)
-            // A connected device stops advertising, so scanning alone misses the case
-            // where macOS re-bonds the remote before we see it. Poll the system's
-            // connected set until either path lands a peripheral.
+            onStatus?("waiting for macOS to connect a device named \"\(deviceName())\"")
+            // Poll the system's connected set until macOS has reconnected the paired
+            // remote.
             retrieveTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
                 guard let self else { return }
                 if let p = self.systemConnectedRemote() {
@@ -141,7 +154,6 @@ final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         }
         peripheral = p
         p.delegate = self
-        central.stopScan()
         onStatus?("connecting to \(p.name ?? p.identifier.uuidString)")
         central.connect(p, options: nil)
         armConnectWatchdog(p)
@@ -162,25 +174,19 @@ final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
                 }
                 return
             }
-            self.onStatus?("no link after \(Int(Self.connectTimeout))s, dropping the attempt and rescanning")
+            self.onStatus?("no link after \(Int(Self.connectTimeout))s, dropping the attempt and polling again")
             self.connectKnownOrScan()
         }
     }
 
-    func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral,
-                        advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        connect(p)
-    }
-
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
-        // Whichever path landed the link (pending connect, scan, or poll), stop the
-        // others now — otherwise the poll timer's next tick calls connect() again and
+        // Whichever path landed the link (pending connect or poll), stop the other
+        // now — otherwise the poll timer's next tick calls connect() again and
         // restarts the handshake on an already-connected peripheral.
         retrieveTimer?.invalidate()
         retrieveTimer = nil
         connectTimer?.invalidate()
         connectTimer = nil
-        c.stopScan()
         guard p === peripheral || peripheral == nil else {
             c.cancelPeripheralConnection(p)
             return
@@ -198,8 +204,8 @@ final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         // A stale attempt the watchdog already dropped reports back here or in
         // didDisconnect; the fallback it needs is already running.
         guard p === peripheral else { return }
-        // Without this, a failed connect() (after stopScan + timer cancel) leaves the
-        // daemon stuck with neither a scan nor a poll running. Fall back to both.
+        // Without this, a failed connect() (after the timer cancel) leaves the
+        // daemon stuck with no poll running. Fall back to it.
         onStatus?("connect failed, retrying")
         connectKnownOrScan()
     }
@@ -228,8 +234,8 @@ final class Transport: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         }
         // Sleep/wake: the same peripheral returns at the same address, so a pending
         // connect (CoreBluetooth has no timeout) fires the moment it's back — faster
-        // and more reliable than scanning. Power-cycle rotates the address, so the
-        // scan + poll below remain the fallback; connect() cancels this stale pending.
+        // and more reliable than polling. Power-cycle rotates the address, so the
+        // poll below remains the fallback; connect() cancels this stale pending.
         central.connect(p, options: nil)
         connectKnownOrScan()
     }
