@@ -33,14 +33,25 @@ echo "==> building (release)"
 swift build -c release --package-path "$REPO"
 BIN_SRC="$(swift build -c release --package-path "$REPO" --show-bin-path)/ack05d"
 
+# Assemble and sign next to the installed app, then swap it in. Overwriting the running
+# binary makes macOS kill the agent, and launchd restarts it before the new one is signed.
 echo "==> assembling $APP_DIR"
-mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-cp "$BIN_SRC" "$BIN_DST"
-cp "$REPO/app/Info.plist" "$APP_DIR/Contents/Info.plist"
-cp "$REPO/app/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+mkdir -p "$(dirname "$APP_DIR")"
+STAGE="$(mktemp -d "$(dirname "$APP_DIR")/.ack05d-install.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+NEW_APP="$STAGE/new.app"
+mkdir -p "$NEW_APP/Contents/MacOS" "$NEW_APP/Contents/Resources"
+cp "$BIN_SRC" "$NEW_APP/Contents/MacOS/ack05d"
+cp "$REPO/app/Info.plist" "$NEW_APP/Contents/Info.plist"
+cp "$REPO/app/AppIcon.icns" "$NEW_APP/Contents/Resources/AppIcon.icns"
 
 echo "==> signing (identity: $IDENTITY)"
-codesign --force --sign "$IDENTITY" --identifier "$LABEL" "$APP_DIR"
+codesign --force --sign "$IDENTITY" --identifier "$LABEL" "$NEW_APP"
+
+if [ -d "$APP_DIR" ]; then
+    mv "$APP_DIR" "$STAGE/old.app"
+fi
+mv "$NEW_APP" "$APP_DIR"
 
 echo "==> building overlay helper (hud)"
 # Optional on-screen HUD used by the example config's overlayCommand. Standalone,
@@ -66,7 +77,7 @@ else
 fi
 
 echo "==> installing login agent"
-mkdir -p "$(dirname "$LOG")"
+mkdir -p "$(dirname "$LOG")" "$(dirname "$PLIST")"
 NEW_PLIST="$(sed -e "s#@BIN@#$BIN_DST#" -e "s#@LOG@#$LOG#" "$REPO/launchd/io.github.livenl.ack05d.plist.template")"
 if [ -f "$PLIST" ] && [ "$NEW_PLIST" = "$(cat "$PLIST")" ] \
     && launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
