@@ -58,6 +58,11 @@ func quietReconnect() -> Bool {
 // Set once transport exists; re-applied to each fresh runner on config reload.
 var batteryProvider: (() -> Int?)?
 
+func applyDeviceName(from config: Config) {
+    let name = config.deviceName ?? ""
+    deviceName = name.isEmpty ? Config.defaultDeviceName : name
+}
+
 func loadConfig() {
     do {
         let config = try Config.load(from: configURL())
@@ -68,11 +73,7 @@ func loadConfig() {
         connectedLabel = config.connectedLabel ?? "ACK05 ready"
         disconnectedLabel = config.disconnectedLabel ?? ""
         quietReconnectSeconds = config.quietReconnectSeconds ?? 180
-        if let name = config.deviceName, !name.isEmpty {
-            deviceName = name
-        } else {
-            deviceName = Config.defaultDeviceName
-        }
+        applyDeviceName(from: config)
         log("loaded config from \(configURL().path)")
     } catch {
         if runner == nil {
@@ -101,6 +102,11 @@ func startConfigWatcher() {
 
 if identifyMode {
     log("identify mode — press buttons; nothing is executed")
+
+    // No actions are loaded here, but finding the remote still needs its name.
+    if let config = try? Config.load(from: configURL()) {
+        applyDeviceName(from: config)
+    }
 } else {
     loadConfig()
     startConfigWatcher()
