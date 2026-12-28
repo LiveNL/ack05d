@@ -54,6 +54,8 @@ struct Config: Decodable {
         var key: String?
         /// keystroke: a key chord to synthesize, e.g. "cmd+=" or "shift+cmd+4".
         var keystroke: String?
+        /// keystroke: several chords to press one after the other, instead of `keystroke`.
+        var sequence: [String]?
         /// keystroke on a button: keep the keys down until the button is released.
         var hold: Bool?
         /// text: what to type.

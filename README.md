@@ -107,7 +107,7 @@ launchctl bootout gui/$(id -u)/io.github.livenl.ack05d
 | --- | --- | --- |
 | `shell` | Run a shell command | `command`, `label` |
 | `mediaKey` | Post a system media key (native HUD) | `key` — `volume_up/down`, `mute`, `brightness_up/down`, `play_pause`, `next`, `previous` |
-| `keystroke` | Synthesize a key chord | `keystroke` — e.g. `cmd+=`, `shift+cmd+4`; modifiers `cmd`/`opt`/`ctrl`/`shift`, keys a–z, 0–9, `=`, `-`, `[`, `]`, `space`, `return`, `tab`, `escape`, `delete`, arrows (US-ANSI key codes). On a button, `"hold": true` keeps the keys down until you let go (push-to-talk). `"submit": true` presses Return after it |
+| `keystroke` | Synthesize a key chord | `keystroke` — e.g. `cmd+=`, `shift+cmd+4`; modifiers `cmd`/`opt`/`ctrl`/`shift`, keys a–z, 0–9, `=`, `-`, `[`, `]`, `space`, `return`, `tab`, `escape`, `delete`, arrows (US-ANSI key codes). On a button, `"hold": true` keeps the keys down until you let go (push-to-talk). `"submit": true` presses Return after it. For several chords in a row, use `sequence` instead, e.g. `["cmd+a", "delete"]` |
 | `text` | Type literal text | `text`; `"submit": true` presses Return after it |
 | `scroll` | Scroll whatever is under the mouse pointer, or the middle of the `targetApp` window | `lines` — positive scrolls up, negative down |
 | `battery` | Show the remote's battery level in the overlay | `label` (optional) |

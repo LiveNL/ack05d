@@ -52,6 +52,13 @@ final class ActionRunner {
         heldKeys.removeAll()
     }
 
+    /// Post keys one by one, giving the app a moment to act on each before the next.
+    private func post(_ keys: ArraySlice<KeyStroke>) {
+        guard let first = keys.first else { return }
+        first.post()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.post(keys.dropFirst()) }
+    }
+
     /// Press Return, after giving the app a moment to take the input before it.
     private func submit() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { KeyStroke("return")?.post() }
@@ -94,6 +101,11 @@ final class ActionRunner {
                         if action.submit == true { self.submit() }
                     }
                 } else { warn("unknown keystroke \"\(spec)\" — unsupported key name") }
+            }
+            if let specs = action.sequence {
+                let keys = specs.compactMap(KeyStroke.init)
+                if keys.count == specs.count { onTarget { _ in self.post(keys[...]) } }
+                else { warn("unknown key in sequence \(specs)") }
             }
             if let label = action.label { overlay(label) }
         case .text:
