@@ -29,14 +29,38 @@ struct KeyStroke {
     }
 
     func post() {
+        send(keyDown: true, flags: flags)
+        send(keyDown: false, flags: flags)
+    }
+
+    /// Press without releasing; pair with `release()`.
+    func press() { send(keyDown: true, flags: flags) }
+
+    /// Release without modifiers: macOS doesn't deliver key-up events to apps while
+    /// Command is down, so the app would never notice the end of a held Command chord.
+    func release() { send(keyDown: false, flags: []) }
+
+    private func send(keyDown: Bool, flags: CGEventFlags) {
         let src = CGEventSource(stateID: .hidSystemState)
-        guard let down = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: true),
-              let up = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: false)
+        guard let event = CGEvent(keyboardEventSource: src, virtualKey: keyCode, keyDown: keyDown)
         else { return }
-        down.flags = flags
-        up.flags = flags
-        down.post(tap: .cghidEventTap)
-        up.post(tap: .cghidEventTap)
+        event.flags = flags
+        event.post(tap: .cghidEventTap)
+    }
+
+    /// Type literal text, independent of the keyboard layout.
+    static func type(_ text: String) {
+        let src = CGEventSource(stateID: .hidSystemState)
+        for character in text {
+            let units = Array(String(character).utf16)
+            for keyDown in [true, false] {
+                guard let event = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: keyDown)
+                else { return }
+                event.flags = []
+                event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+                event.post(tap: .cghidEventTap)
+            }
+        }
     }
 
     // ANSI virtual key codes (Carbon kVK_*). Enough for common chords; extend as needed.

@@ -53,8 +53,9 @@ Before the first run, pair the remote once under **System Settings → Bluetooth
 shows up as "Shortcut Remote"). If you had XPPen's own driver installed, quit or
 uninstall it — two drivers can't share the remote.
 
-> Actions that synthesize input — `mediaKey` (native volume/brightness HUD) and
-> `keystroke` — need **Accessibility**: add "ACK05 Remote Community Driver" under
+> Actions that synthesize input — `mediaKey` (native volume/brightness HUD),
+> `keystroke`, `text` and `scroll` — need **Accessibility**: add "ACK05 Remote Community
+> Driver" under
 > **System Settings → Privacy & Security → Accessibility**. Launching apps, shell
 > commands and the wheel itself need no permission. macOS asks for **Bluetooth** access
 > the first time; allow it. Run `./make-signing-cert.sh` once so the Accessibility grant
@@ -106,10 +107,17 @@ launchctl bootout gui/$(id -u)/io.github.livenl.ack05d
 | --- | --- | --- |
 | `shell` | Run a shell command | `command`, `label` |
 | `mediaKey` | Post a system media key (native HUD) | `key` — `volume_up/down`, `mute`, `brightness_up/down`, `play_pause`, `next`, `previous` |
-| `keystroke` | Synthesize a key chord | `keystroke` — e.g. `cmd+=`, `shift+cmd+4`; modifiers `cmd`/`opt`/`ctrl`/`shift`, keys a–z, 0–9, `=`, `-`, `[`, `]`, `space`, `return`, `tab`, `escape`, `delete`, arrows (US-ANSI key codes) |
+| `keystroke` | Synthesize a key chord | `keystroke` — e.g. `cmd+=`, `shift+cmd+4`; modifiers `cmd`/`opt`/`ctrl`/`shift`, keys a–z, 0–9, `=`, `-`, `[`, `]`, `space`, `return`, `tab`, `escape`, `delete`, arrows (US-ANSI key codes). On a button, `"hold": true` keeps the keys down until you let go (push-to-talk). `"submit": true` presses Return after it. For several chords in a row, use `sequence` instead, e.g. `["cmd+a", "delete"]` |
+| `text` | Type literal text | `text`; `"submit": true` presses Return after it |
+| `scroll` | Scroll whatever is under the mouse pointer, or the middle of the `targetApp` window | `lines` — positive scrolls up, negative down |
 | `battery` | Show the remote's battery level in the overlay | `label` (optional) |
 | `wheelModeCycle` | Advance to the next wheel mode | — |
 | `none` | Explicitly unbound | — |
+
+If the remote is for one app only, name it at the top level, e.g. `"targetApp": "Safari"`.
+Every `keystroke`, `text` and `scroll` then goes to that app: the driver brings it to the
+front first if another app is there. `scroll` is aimed at the middle of its window, which
+also moves the mouse pointer there. Without `targetApp`, input goes to the app in front.
 
 `overlayCommand` is any program called as `<cmd> <label> <seconds>`; the bundled `hud`
 shows a single, fixed-width overlay. Add `"silent": true` to an action whose command

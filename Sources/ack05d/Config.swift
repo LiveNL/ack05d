@@ -29,6 +29,10 @@ struct Config: Decodable {
     var deviceName: String?
     static let defaultDeviceName = "Shortcut Remote"
 
+    /// App that keystroke, text and scroll actions are meant for, e.g. "Safari". It is
+    /// brought to the front first when needed. Absent: input goes to whatever app is in front.
+    var targetApp: String?
+
     /// button name (see Button.rawValue) -> action
     var buttons: [String: Action]
 
@@ -50,6 +54,16 @@ struct Config: Decodable {
         var key: String?
         /// keystroke: a key chord to synthesize, e.g. "cmd+=" or "shift+cmd+4".
         var keystroke: String?
+        /// keystroke: several chords to press one after the other, instead of `keystroke`.
+        var sequence: [String]?
+        /// keystroke on a button: keep the keys down until the button is released.
+        var hold: Bool?
+        /// text: what to type.
+        var text: String?
+        /// text, keystroke: press Return afterwards.
+        var submit: Bool?
+        /// scroll: lines per event; positive scrolls up, negative down.
+        var lines: Int32?
         /// overlay label shown when overlayCommand is set (defaults to the button name).
         var label: String?
         /// suppress the daemon's own overlay for this action — e.g. when the invoked
@@ -60,6 +74,8 @@ struct Config: Decodable {
             case shell           // run `command`
             case mediaKey        // post a system media key (volume/brightness/…) with native HUD
             case keystroke       // synthesize a key chord, e.g. "cmd+=" for zoom in
+            case text            // type `text`, then Return if `submit`
+            case scroll          // scroll `lines` under the pointer, or in targetApp
             case battery         // show the remote's battery level in the overlay
             case wheelModeCycle  // advance to the next wheelModes entry
             case none            // do nothing (explicitly unbound)
