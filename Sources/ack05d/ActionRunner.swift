@@ -5,6 +5,10 @@ import Foundation
 final class ActionRunner {
     private let config: Config
     private var wheelIndex = 0
+    private let target: TargetApp?
+    /// Buttons down right now that have a `hold` action, and the keys they hold.
+    private var holding: Set<Button> = []
+    private var heldKeys: [Button: KeyStroke] = [:]
 
     /// Supplies the current battery level for the `battery` action (set by main from
     /// the transport). Returns nil until a heartbeat has been seen.
@@ -12,6 +16,7 @@ final class ActionRunner {
 
     init(config: Config) {
         self.config = config
+        self.target = config.targetApp.map(TargetApp.init(name:))
     }
 
     var currentWheelMode: Config.WheelMode? {
@@ -20,7 +25,40 @@ final class ActionRunner {
 
     func handlePress(_ button: Button) {
         guard let action = config.buttons[button.rawValue] else { return }
+        if action.type == .keystroke, action.hold == true, let spec = action.keystroke,
+           let ks = KeyStroke(spec) {
+            holding.insert(button)
+            onTarget { [weak self] _ in
+                // Let go before the app came to the front: nothing to hold any more.
+                guard let self, self.holding.contains(button) else { return }
+                self.heldKeys[button] = ks
+                ks.press()
+            }
+            if let label = action.label { overlay(label) }
+            return
+        }
         run(action, defaultLabel: button.rawValue)
+    }
+
+    func handleRelease(_ button: Button) {
+        holding.remove(button)
+        heldKeys.removeValue(forKey: button)?.release()
+    }
+
+    /// Let go of everything, for when the release event can no longer arrive.
+    func releaseAll() {
+        holding.removeAll()
+        heldKeys.values.forEach { $0.release() }
+        heldKeys.removeAll()
+    }
+
+    /// Press Return, after giving the app a moment to take the input before it.
+    private func submit() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { KeyStroke("return")?.post() }
+    }
+
+    private func onTarget(_ action: @escaping (CGRect?) -> Void) {
+        if let target { target.perform(action) } else { action(nil) }
     }
 
     func handleWheel(_ direction: WheelDirection) {
@@ -50,9 +88,26 @@ final class ActionRunner {
             if let label = action.label { overlay(label) }
         case .keystroke:
             if let spec = action.keystroke {
-                if let ks = KeyStroke(spec) { ks.post() }
-                else { warn("unknown keystroke \"\(spec)\" — unsupported key name") }
+                if let ks = KeyStroke(spec) {
+                    onTarget { _ in
+                        ks.post()
+                        if action.submit == true { self.submit() }
+                    }
+                } else { warn("unknown keystroke \"\(spec)\" — unsupported key name") }
             }
+            if let label = action.label { overlay(label) }
+        case .text:
+            if let text = action.text {
+                onTarget { _ in
+                    KeyStroke.type(text)
+                    if action.submit == true { self.submit() }
+                }
+            } else { warn("text action without \"text\"") }
+            if let label = action.label { overlay(label) }
+        case .scroll:
+            if let lines = action.lines {
+                onTarget { Scroll.post(lines: lines, in: $0) }
+            } else { warn("scroll action without \"lines\"") }
             if let label = action.label { overlay(label) }
         case .battery:
             let name = action.label ?? "battery"

@@ -68,6 +68,7 @@ func loadConfig() {
         let config = try Config.load(from: configURL())
         let r = ActionRunner(config: config)
         r.batteryProvider = batteryProvider
+        runner?.releaseAll()
         runner = r
         connectingLabel = config.connectingLabel ?? "ACK05 connecting…"
         connectedLabel = config.connectedLabel ?? "ACK05 ready"
@@ -138,6 +139,7 @@ transport.onReady = { battery in
     runner?.announce(connectedLabel + suffix, 1.5)
 }
 transport.onLost = {
+    runner?.releaseAll()
     let quiet = quietReconnect()
     lastContact = Date()
     if !identifyMode, !disconnectedLabel.isEmpty, !quiet { runner?.announce(disconnectedLabel) }
@@ -148,8 +150,8 @@ transport.onFrame = { data in
         case .press(let button):
             if identifyMode || runner == nil { log("PRESS \(button.rawValue)"); showIdentify(button.rawValue) }
             else { runner?.handlePress(button) }
-        case .release:
-            break
+        case .release(let button):
+            runner?.handleRelease(button)
         case .wheel(let direction):
             if identifyMode || runner == nil { log(direction.rawValue); showIdentify(direction.rawValue) }
             else {
